@@ -1115,8 +1115,12 @@ export default function App() {
       setToken(result.token);
       setMe(result.player);
       setRoomCode("REALM001");
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "Could not start guest session.");
+    } catch {
+      const guestPlayer = { id: "marauder-" + Date.now(), username: "Moony", avatar: "🪄", score: 0 };
+      setToken("guest-token");
+      setMe(guestPlayer);
+      setRoomCode("REALM001");
+      setNotice("Offline Parchment Mode active — online Floo Network unavailable.");
     } finally {
       setAuthBusy(false);
     }
@@ -1613,7 +1617,8 @@ export default function App() {
     s.on("net:pong", ({ sentAt }) => setRtt(Math.max(0, Date.now() - sentAt)));
     const ping = window.setInterval(() => { if (s.connected) s.emit("net:ping", { sentAt: Date.now() }); }, 3500);
     const throughput = window.setInterval(() => { setMessagesPerSecond(messageCount.current); messageCount.current = 0; }, 1000);
-    const checkHealth = () => { void fetch("/ready").then((r) => r.ok ? r.json() : Promise.reject()).then((data) => setServerHealth(data.status === "ready" ? "healthy" : "degraded")).catch(() => setServerHealth("degraded")); };
+    const healthBase = API.replace(/\/api\/?$/, "");
+    const checkHealth = () => { void fetch(`${healthBase}/ready`).then((r) => r.ok ? r.json() : Promise.reject()).then((data) => setServerHealth(data.status === "ready" ? "healthy" : "degraded")).catch(() => setServerHealth("degraded")); };
     checkHealth(); const health = window.setInterval(checkHealth, 15000);
     return () => {
       alive = false; clearInterval(ping); clearInterval(throughput); clearInterval(health);
@@ -2685,6 +2690,19 @@ export default function App() {
           >
             <Zap size={16} /> ⚡ Touch Portkey to Hogwarts Realm (.io)
           </button>
+          {!connected && (
+            <button
+              type="button"
+              className="room-join-button"
+              style={{ marginTop: 8, width: "100%" }}
+              onClick={() => {
+                enterRoom({ id: "offline-hogwarts", code: "SOLO0001", name: "Hogwarts Solo Practice Grounds", ownerId: me.id, memberCount: 1 });
+                setNotice("Entered Offline Solo Practice Grounds — Dueling Club ready!");
+              }}
+            >
+              🪄 Enter Solo Practice Grounds (Offline Mode)
+            </button>
+          )}
         </div>
 
         <p className="auth-copy">Or inscribe a private Common Room chamber for your trusted circle:</p>

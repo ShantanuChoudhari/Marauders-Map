@@ -29,9 +29,10 @@ const SERVER_ID = process.env.SERVER_ID ?? crypto.randomUUID();
 const JWT_SECRET = (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32)
   ? process.env.JWT_SECRET
   : "marauders-map-production-secure-fallback-secret-2026-32chars";
-const allowedOrigins = process.env.CLIENT_ORIGIN
-  ? process.env.CLIENT_ORIGIN.split(",").map((origin) => origin.trim())
-  : true;
+const rawOrigin = process.env.CLIENT_ORIGIN?.trim();
+const allowedOrigins = !rawOrigin || rawOrigin === "*"
+  ? true
+  : rawOrigin.split(",").map((origin) => origin.trim());
 
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 type Player = PublicPlayer & { socketId: string; connectedAt: number; sessionId?: number; distanceTravelled: number; missionId?: string; roomId: string; score: number };
@@ -752,6 +753,20 @@ async function checkAndGrantAchievements(userId: string): Promise<void> {
   } catch { /* Non-critical */ }
 }
 
+// ── Android APK Download Endpoint ──────────────────────────────
+const possibleApkPaths = [
+  path.resolve(process.cwd(), "releases/MaraudersMap.apk"),
+  path.resolve(__dirname, "../../releases/MaraudersMap.apk"),
+  path.resolve(__dirname, "../releases/MaraudersMap.apk"),
+];
+app.get("/download/marauders-map.apk", (_req, res) => {
+  const apkPath = possibleApkPaths.find((p) => existsSync(p));
+  if (!apkPath) return res.status(404).json({ error: "Android APK build not found on server." });
+  res.setHeader("Content-Type", "application/vnd.android.package-archive");
+  res.setHeader("Content-Disposition", 'attachment; filename="MaraudersMap.apk"');
+  return res.sendFile(apkPath);
+});
+
 // ── Serve Static Frontend (Production / .io Game Hosting) ──────
 const possibleDistPaths = [
   path.resolve(process.cwd(), "frontend/dist"),
@@ -765,6 +780,7 @@ if (frontendDist) {
     if (
       req.path.startsWith("/api") ||
       req.path.startsWith("/socket.io") ||
+      req.path.startsWith("/download") ||
       req.path === "/health" ||
       req.path === "/ready" ||
       req.path === "/metrics"
